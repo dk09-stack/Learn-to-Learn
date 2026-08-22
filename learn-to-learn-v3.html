@@ -1718,8 +1718,8 @@ footer{background:var(--navy);padding:64px 48px 0}
       </div>
       <div class="waitlist-count">
         <div class="wc-avatars"><div class="wc-av">👩</div><div class="wc-av">👨</div><div class="wc-av">👩</div><div class="wc-av">👨</div><div class="wc-av">👩</div></div>
-        <div class="wc-num" style="margin-top:14px" id="wlCount">247</div>
-        <div class="wc-label" data-en="people already on the waitlist" data-id-text="orang sudah di waitlist">orang sudah di waitlist</div>
+        <div class="wc-num" style="margin-top:14px;font-size:20px;line-height:1.35" id="wlCount" data-en="Be among the first families in Yogyakarta" data-id-text="Jadilah keluarga pertama di Yogyakarta">Jadilah keluarga pertama di Yogyakarta</div>
+        <div class="wc-label" data-en="We're just getting started — early sign-ups help shape what we build" data-id-text="Kami baru memulai — pendaftar awal ikut menentukan fitur yang kami buat">Kami baru memulai — pendaftar awal ikut menentukan fitur yang kami buat</div>
       </div>
     </div>
     <div class="waitlist-right">
@@ -1779,8 +1779,8 @@ footer{background:var(--navy);padding:64px 48px 0}
         <div class="success-icon">🎉</div>
         <h2 class="success-title" data-en="You're on the list!" data-id-text="Kamu sudah terdaftar!">Kamu sudah terdaftar!</h2>
         <p class="success-sub" id="successMsg" data-en="Thanks! We'll notify you via WhatsApp when Learn To Learn launches in Yogyakarta." data-id-text="Terima kasih! Kami akan menghubungi kamu via WhatsApp saat Learn To Learn hadir di Yogyakarta.">Terima kasih! Kami akan menghubungi kamu via WhatsApp saat Learn To Learn hadir di Yogyakarta.</p>
-        <div class="success-num" id="successNum">248</div>
-        <div class="success-num-label" data-en="people on the waitlist including you 🎊" data-id-text="orang di waitlist termasuk kamu 🎊">orang di waitlist termasuk kamu 🎊</div>
+        <div class="success-num" id="successNum" style="font-size:34px">🎊</div>
+        <div class="success-num-label" data-en="You're one of our earliest sign-ups — thank you" data-id-text="Kamu salah satu pendaftar paling awal kami — terima kasih">Kamu salah satu pendaftar paling awal kami — terima kasih</div>
         <div style="margin-top:28px;display:flex;gap:12px;justify-content:center">
           <button class="btn btn-primary" onclick="goPage('home')" data-en="← Back to Home" data-id-text="← Kembali ke Beranda">← Kembali ke Beranda</button>
           <button class="btn btn-outline" onclick="shareTo()" data-en="📢 Share with Friends" data-id-text="📢 Share ke Teman">📢 Share ke Teman</button>
@@ -1828,8 +1828,10 @@ function closeDrawer() {
 }
 
 let currentLang = 'id';
-let waitlistCount = 247;
 let waitlistSubmitted = false;
+
+// Formspree endpoint — receives real waitlist sign-ups
+const WAITLIST_ENDPOINT = 'https://formspree.io/f/mbgrbqey';
 
 function goPage(id) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
@@ -1898,23 +1900,71 @@ function openTeacherModal(name, subj, emoji, bg, dist, rating, price, students, 
 function closeModal() { document.getElementById('teacherModal').classList.remove('open'); }
 
 // ── Waitlist submit ──
-function submitWaitlist() {
-  const name = document.getElementById('wlName').value.trim();
+async function submitWaitlist() {
+  if (waitlistSubmitted) return;
+
+  const btn   = document.querySelector('.btn-submit');
+  const name  = document.getElementById('wlName').value.trim();
   const phone = document.getElementById('wlPhone').value.trim();
   const email = document.getElementById('wlEmail').value.trim();
+  const agree = document.getElementById('wlAgree').checked;
+
   if (!name || (!phone && !email)) {
-    alert(currentLang === 'id' ? 'Mohon isi nama dan nomor WhatsApp atau email kamu.' : 'Please fill in your name and WhatsApp/email.');
+    alert(currentLang === 'id'
+      ? 'Mohon isi nama dan nomor WhatsApp atau email kamu.'
+      : 'Please fill in your name and WhatsApp/email.');
     return;
   }
-  waitlistCount++;
-  document.getElementById('successNum').textContent = waitlistCount;
-  document.getElementById('wlCount').textContent = waitlistCount;
-  document.getElementById('wlFormArea').classList.add('hidden');
-  document.getElementById('wlSuccess').classList.add('show');
-  if (currentLang === 'en') {
-    document.getElementById('successMsg').textContent = `Thanks ${name}! We'll notify you via WhatsApp when Learn To Learn launches in Yogyakarta.`;
-  } else {
-    document.getElementById('successMsg').textContent = `Terima kasih, ${name}! Kami akan menghubungi kamu via WhatsApp saat Learn To Learn hadir di Yogyakarta.`;
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    alert(currentLang === 'id'
+      ? 'Format email sepertinya kurang tepat. Mohon periksa kembali.'
+      : "That email doesn't look quite right. Please check it.");
+    return;
+  }
+
+  // Lock the button so a slow connection can't create duplicate sign-ups
+  waitlistSubmitted = true;
+  const originalLabel = btn.textContent;
+  btn.disabled = true;
+  btn.style.opacity = '0.65';
+  btn.style.cursor = 'wait';
+  btn.textContent = currentLang === 'id' ? 'Mengirim…' : 'Sending…';
+
+  try {
+    const res = await fetch(WAITLIST_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: name,
+        whatsapp: phone || '(not provided)',
+        email: email || '(not provided)',
+        consent_to_contact: agree ? 'yes' : 'no',
+        language: currentLang === 'id' ? 'Bahasa Indonesia' : 'English',
+        submitted_at: new Date().toISOString(),
+        _subject: `New Learn To Learn waitlist sign-up — ${name}`
+      })
+    });
+
+    if (!res.ok) throw new Error('Formspree responded ' + res.status);
+
+    // Success — reveal confirmation
+    document.getElementById('wlFormArea').classList.add('hidden');
+    document.getElementById('wlSuccess').classList.add('show');
+    document.getElementById('successMsg').textContent = currentLang === 'en'
+      ? `Thanks ${name}! We'll notify you via WhatsApp when Learn To Learn launches in Yogyakarta.`
+      : `Terima kasih, ${name}! Kami akan menghubungi kamu via WhatsApp saat Learn To Learn hadir di Yogyakarta.`;
+
+  } catch (err) {
+    // Never silently swallow a failed sign-up — let the person retry
+    console.error('Waitlist submission failed:', err);
+    waitlistSubmitted = false;
+    btn.disabled = false;
+    btn.style.opacity = '';
+    btn.style.cursor = '';
+    btn.textContent = originalLabel;
+    alert(currentLang === 'id'
+      ? 'Maaf, pendaftaran gagal terkirim. Periksa koneksi internet kamu dan coba lagi.'
+      : "Sorry, we couldn't send your sign-up. Please check your connection and try again.");
   }
 }
 
@@ -2334,4 +2384,4 @@ triggerReveal();
 </div>
 
 </body>
-</html>
+</html>Wire waitlist to Formspree, remove placeholder counter
